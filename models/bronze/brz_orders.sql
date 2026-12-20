@@ -1,0 +1,7 @@
+-- Bronze: raw, untouched copy of the source file plus load metadata.
+select
+    *,
+    current_timestamp as _loaded_at,
+    'olist_orders_dataset.csv' as _source_file
+from read_csv('{{ var("raw_path") }}/olist_orders_dataset.csv',
+              header = true, all_varchar = true, quote = '"', escape = '"')

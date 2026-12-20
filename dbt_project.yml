@@ -1,0 +1,13 @@
+name: olist_medallion
+version: "1.0.0"
+profile: olist_medallion
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+vars:
+  raw_path: "data/olist_real"   # use data/raw for the synthetic data from scripts/generate_data.py
+models:
+  olist_medallion:
+    bronze: {+materialized: view, +schema: bronze}
+    silver: {+materialized: table, +schema: silver}
+    gold:   {+materialized: table, +schema: gold}

@@ -1,0 +1,8 @@
+.venv/
+target/
+logs/
+*.duckdb
+*.duckdb.wal
+data/raw/
+__pycache__/
+data/olist_real/

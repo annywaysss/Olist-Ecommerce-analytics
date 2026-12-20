@@ -1,0 +1,34 @@
+version: 2
+models:
+  - name: dim_customers
+    description: "Customer dimension with surrogate key."
+    columns:
+      - {name: customer_sk, tests: [unique, not_null]}
+  - name: dim_products
+    description: "Product dimension with surrogate key."
+    columns:
+      - {name: product_sk, tests: [unique, not_null]}
+  - name: dim_sellers
+    description: "Seller dimension with surrogate key."
+    columns:
+      - {name: seller_sk, tests: [unique, not_null]}
+  - name: dim_date
+    description: "Calendar dimension, 2016-2018 (covers the Olist data)."
+    columns:
+      - {name: date_day, tests: [unique, not_null]}
+  - name: fct_order_items
+    description: "Fact table. Grain = one row per order item. Includes delivery KPIs."
+    columns:
+      - {name: order_item_key, tests: [unique, not_null]}
+      - name: customer_sk
+        tests: [{relationships: {to: ref('dim_customers'), field: customer_sk}}]
+      - name: product_sk
+        tests: [{relationships: {to: ref('dim_products'), field: product_sk}}]
+      - name: seller_sk
+        tests: [{relationships: {to: ref('dim_sellers'), field: seller_sk}}]
+      - name: order_date
+        tests: [{relationships: {to: ref('dim_date'), field: date_day}}]
+  - name: mart_monthly_sales
+    description: "Revenue and volume by month and product category (excludes canceled)."
+  - name: mart_seller_performance
+    description: "Seller scorecard: revenue, delivery speed, late rate, review score."

@@ -1,0 +1,42 @@
+version: 2
+models:
+  - name: slv_customers
+    description: "Cleaned customers."
+    columns:
+      - {name: customer_id, tests: [unique, not_null]}
+      - {name: customer_state, tests: [not_null]}
+  - name: slv_sellers
+    columns:
+      - {name: seller_id, tests: [unique, not_null]}
+  - name: slv_products
+    description: "Typed products with normalised lowercase categories."
+    columns:
+      - {name: product_id, tests: [unique, not_null]}
+      - {name: product_category, tests: [not_null]}
+  - name: slv_orders
+    description: "Deduplicated orders with typed timestamps and lowercase status."
+    columns:
+      - {name: order_id, tests: [unique, not_null]}
+      - name: customer_id
+        tests: [not_null, {relationships: {to: ref('slv_customers'), field: customer_id}}]
+      - name: order_status
+        tests:
+          - accepted_values: {values: [delivered, shipped, canceled, processing, invoiced, unavailable, approved, created]}
+  - name: slv_order_items
+    columns:
+      - {name: order_item_key, tests: [unique, not_null]}
+      - name: order_id
+        tests: [{relationships: {to: ref('slv_orders'), field: order_id}}]
+      - name: price
+        tests: [not_null]
+  - name: slv_order_payments
+    columns:
+      - name: order_id
+        tests: [not_null]
+  - name: slv_order_reviews
+    columns:
+      - {name: review_key, tests: [unique, not_null]}
+      - {name: review_id, tests: [not_null]}
+      - name: review_score
+        tests:
+          - accepted_values: {values: [1, 2, 3, 4, 5], quote: false}

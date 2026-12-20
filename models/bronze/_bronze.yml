@@ -1,0 +1,16 @@
+version: 2
+models:
+  - name: brz_orders
+    description: "Raw orders as loaded from CSV (all varchar). Contains duplicates and mixed-case statuses by design."
+  - name: brz_customers
+    description: "Raw customers, untouched."
+  - name: brz_sellers
+    description: "Raw sellers, untouched."
+  - name: brz_products
+    description: "Raw products, untouched. Category casing is inconsistent."
+  - name: brz_order_items
+    description: "Raw order line items."
+  - name: brz_order_payments
+    description: "Raw payments."
+  - name: brz_order_reviews
+    description: "Raw reviews."
