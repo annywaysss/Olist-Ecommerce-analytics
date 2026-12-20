@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Olist Medallion Data Model – Demo</title>
+<meta name="claude:search" content="An animated and interactive walkthrough of a dbt medallion data model (bronze, silver, gold) built on the Brazilian Olist e-commerce dataset. Press Play to watch raw CSVs flow into a star schema, then click any table to see its columns, tests and lineage, and explore monthly revenue and seller performance charts. Also called a data lineage explorer or data warehouse demo.">
+<style>
+:root{
+  --bg:#f6f5f1; --card:#fff; --ink:#1d2127; --mute:#3f4650; --line:#dcd9d0;
+  --bronze:#b8742f; --silver:#6b7a8c; --gold:#c79a1a; --src:#8a8f98; --accent:#2a5fd0;
+  --bronze-t:#f6e9da; --silver-t:#e6eaef; --gold-t:#f8efcf; --src-t:#ececee;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:22px 24px 8px;max-width:1280px;margin:0 auto}
+h1{font-size:22px;margin:0 0 2px;font-weight:650}
+.sub{color:var(--mute);margin:0}
+.bar{max-width:1280px;margin:12px auto 0;padding:0 24px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button{font:inherit;cursor:pointer}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:8px}
+.btn:hover{border-color:#b9b5a8}
+.btn.primary{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600}
+.btn:focus-visible,.node:focus-visible,.tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tabs{margin-left:auto;display:flex;gap:4px;background:#e9e6dc;padding:3px;border-radius:10px}
+.tab{border:0;background:transparent;padding:6px 12px;border-radius:8px;color:var(--mute)}
+.tab[aria-selected=true]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px #0002}
+main{max-width:1280px;margin:12px auto 40px;padding:0 24px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+main.wide{grid-template-columns:minmax(0,1fr)}
+main.wide aside{display:none}
+main.stack{grid-template-columns:minmax(0,1fr)}main.stack aside{position:static;max-height:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.caption{min-height:62px;padding:12px 16px;display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.step{flex:none;width:28px;height:28px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:700}
+.caption b{display:block}
+.progress{height:3px;background:#e9e6dc;border-radius:2px;margin:0 0 12px;overflow:hidden}
+.progress i{display:block;height:100%;width:0;background:var(--accent);transition:width .5s}
+.scroll{overflow-x:auto}
+.pipe{position:relative;min-width:640px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px;padding:14px}
+.pipe svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.col h3{margin:0 0 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;display:flex;justify-content:space-between;color:var(--mute)}
+.col h3 em{font-style:normal;text-transform:none;letter-spacing:0;font-weight:400}
+.node{display:flex;justify-content:space-between;gap:8px;align-items:center;width:100%;text-align:left;border:1px solid;border-radius:8px;padding:6px 8px;margin-bottom:8px;font-size:12px;position:relative;z-index:1;opacity:.55;transform:translateY(4px);transition:opacity .45s,transform .45s,box-shadow .2s,filter .25s}
+.node.on{opacity:1;transform:none}
+.node>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.node .n{font-variant-numeric:tabular-nums;color:var(--mute);font-size:11px;white-space:nowrap}
+.node[data-layer=src]{background:var(--src-t);border-color:#cfcfd4}
+.node[data-layer=bronze]{background:var(--bronze-t);border-color:#e3c8a8}
+.node[data-layer=silver]{background:var(--silver-t);border-color:#c4ccd6}
+.node[data-layer=gold]{background:var(--gold-t);border-color:#e6d28c}
+.node[data-kind=fact]{font-weight:700}
+.node.sel{box-shadow:0 0 0 2px var(--ink)}
+.node.dim{filter:grayscale(1);opacity:.4!important}
+.node.pulse{animation:pulse .9s}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #2a5fd088}100%{box-shadow:0 0 0 10px #2a5fd000}}
+path.edge{fill:none;stroke:#9a9a9a;stroke-width:1.3;opacity:0;transition:opacity .3s}
+path.edge.on{opacity:.55}
+path.edge.hi{stroke:var(--accent);stroke-width:2;opacity:1}
+path.edge.dim{opacity:.1}
+path.edge.flow{stroke-dasharray:6 6;animation:flow 1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-12}}
+aside{position:sticky;top:12px;padding:16px;max-height:calc(100vh - 24px);overflow:auto}
+aside h2{margin:0;font-size:17px;word-break:break-all}
+.tag{display:inline-block;font-size:11px;text-transform:uppercase;letter-spacing:.07em;padding:2px 8px;border-radius:99px;margin-bottom:6px;font-weight:600}
+.tag.bronze{background:var(--bronze-t);color:#7d4a14}.tag.silver{background:var(--silver-t);color:#3d4856}.tag.gold{background:var(--gold-t);color:#7a5a00}.tag.src{background:var(--src-t);color:#444}
+aside h4{margin:14px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute)}
+aside p{margin:4px 0}
+.cols{font:12px/1.7 ui-monospace,Consolas,monospace;margin:0;padding:0;list-style:none}
+.cols span{color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:2px 10px;font-size:12px}
+.chip:hover{border-color:var(--ink)}
+.chip.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+.testrow{font-size:13px}
+.hint{color:var(--mute);font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+.kpi{padding:12px 14px}.kpi small{color:var(--mute);display:block}.kpi b{font-size:22px;font-variant-numeric:tabular-nums}
+.panel{padding:16px;margin-bottom:12px}
+.panel h3{margin:0 0 2px;font-size:16px}
+.panel .hint{margin:0 0 10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+svg.chart{width:100%;height:auto;display:block;overflow:visible}
+svg.chart text{font-size:11px;fill:var(--mute)}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;display:none;z-index:9;max-width:240px}
+
+.erbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.erwrap{overflow:auto;border-radius:10px;border:1px solid var(--line);background:#fbfaf6;background-image:radial-gradient(#d9d5c8 1px,transparent 1px);background-size:18px 18px}
+.ercanvas{position:relative;min-width:920px}
+.ercanvas svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.er{position:absolute;width:250px;background:#fff;border:1.5px solid #2b2f36;border-radius:10px;box-shadow:4px 4px 0 #2b2f3622;cursor:pointer;transition:opacity .25s,box-shadow .2s,transform .2s;color:#1d2127;font-size:12.5px;overflow:hidden}
+.er:hover{transform:translateY(-2px);box-shadow:6px 7px 0 #2b2f3633}
+.er.sel{box-shadow:0 0 0 3px var(--accent),4px 4px 0 #2b2f3633}
+.er.faded{opacity:.4}
+.er:focus-visible{outline:3px solid var(--accent)}
+.er header{padding:7px 10px;font-weight:700;font-size:13.5px;color:#1d2127;display:flex;justify-content:space-between;gap:6px;border-bottom:1.5px solid #2b2f36;max-width:none;margin:0}
+.er header small{font-weight:600;font-size:11px;color:#1d2127;opacity:1;white-space:nowrap}
+.er.gold header{background:#f4cf55}.er.fact header{background:#eba700}.er.mart header{background:#ffe9a6}.er.silver header{background:#b9c6d6}
+.er .r{display:flex;justify-content:space-between;gap:8px;padding:2px 10px;white-space:nowrap;border-bottom:1px solid #ece9e0;align-items:center}
+.er .r:last-child{border-bottom:0}
+.er .r b{font-weight:600}.er .r i{font-style:normal;font:11.5px ui-monospace,Consolas,monospace;color:#3f4650}
+.er .r.pk{background:#fff4c9}.er .r.fk{background:#e4edff}
+.er .k{display:inline-block;min-width:26px;font-size:10px;font-weight:800;border-radius:4px;padding:0 4px;margin-right:6px;text-align:center;color:#1d2127;border:1px solid #2b2f36}
+.er .pk .k{background:#f4cf55}.er .fk .k{background:#9db9f5}
+.erlegend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink);margin-top:10px}
+.erlegend .k{display:inline-block;font-size:10px;font-weight:800;border-radius:4px;padding:0 5px;margin-right:5px;border:1px solid #2b2f36}
+.rel{fill:none;stroke:#2b2f36;stroke-width:1.6;transition:opacity .2s}
+.rel.der{stroke-dasharray:6 5;stroke:#8a5a00}
+.rel.hi{stroke:var(--accent);stroke-width:2.6}.rel.faded{opacity:.15}
+.card-lbl{font:700 11px system-ui;fill:#1d2127}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+@media (max-width:980px){main{grid-template-columns:1fr}aside{position:static;max-height:none}.kpis{grid-template-columns:repeat(2,1fr)}.tabs{margin-left:0}}
+@media (prefers-reduced-motion:reduce){.node,path.edge{transition:none}.node.pulse,path.edge.flow{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Olist Medallion Data Model</h1>
+  <p class="sub">dbt + DuckDB · Brazilian e-commerce orders · raw CSV → bronze → silver → gold star schema. All numbers come from the real <code>olist.duckdb</code> build.</p>
+</header>
+<div class="bar">
+  <button class="btn primary" id="play">▶ Play walkthrough</button>
+  <button class="btn" id="skip">Skip to explorer</button>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-tab="pipe">Pipeline</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="star">ER diagram</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="ins">Insights</button>
+  </div>
+</div>
+
+<main id="main">
+  <section id="v-pipe">
+    <div class="card caption"><div class="step" id="stepn">•</div><div><b id="ctitle">Ready</b><span id="ctext" class="hint">Press Play for a guided tour, or skip straight to exploring. Everything is clickable afterwards.</span></div></div>
+    <div class="progress"><i id="bar"></i></div>
+    <div class="card scroll"><div class="pipe" id="pipe">
+      <svg id="edges" aria-hidden="true"></svg>
+      <div class="col" id="c-src"><h3>Source <em>CSV files</em></h3></div>
+      <div class="col" id="c-bronze"><h3>Bronze <em>raw, as loaded</em></h3></div>
+      <div class="col" id="c-silver"><h3>Silver <em>cleaned, typed</em></h3></div>
+      <div class="col" id="c-gold"><h3>Gold <em>star schema + marts</em></h3></div>
+    </div></div>
+    <p class="hint" style="margin:8px 2px">Tip: after the tour, hover or click any table to light up its upstream sources and downstream consumers.</p>
+  </section>
+
+  <section id="v-star" hidden>
+    <div class="card panel">
+      <h3>Entity-relationship diagram</h3>
+      <p class="hint">Each box is a real table with its real columns. Click a table for details and to highlight its relationships.</p>
+      <div class="erbar"><button class="chip active" data-er="gold">Gold · star schema</button><button class="chip" data-er="silver">Silver · cleaned tables</button></div>
+      <div class="erwrap"><div class="ercanvas" id="ercanvas"><svg id="ersvg" aria-hidden="true"></svg></div></div>
+      <div class="erlegend"><span><span class="k" style="background:#f4cf55">PK</span>primary / surrogate key</span><span><span class="k" style="background:#9db9f5">FK</span>foreign key</span><span>solid line = relationship (1 → N)</span><span>dashed line = derived from</span></div>
+    </div>
+  </section>
+
+  <section id="v-ins" hidden>
+    <div class="kpis" id="kpis"></div>
+    <div class="card panel">
+      <h3>Monthly revenue <span class="hint">· from mart_monthly_sales</span></h3>
+      <div class="row"><label for="catsel" class="hint">Product category</label><select id="catsel"></select></div>
+      <svg class="chart" id="rev" viewBox="0 0 720 250"></svg>
+      <p class="hint" style="margin:6px 0 0">The dips at both ends are real: the dataset only has a few orders in Sept 2016 and Sept 2018.</p>
+    </div>
+    <div class="card panel">
+      <h3>Seller scorecard <span class="hint">· from mart_seller_performance</span></h3>
+      <p class="hint">Top 60 sellers by revenue (min 20 orders). Bubble size = revenue. Faster delivery tends to mean better reviews.</p>
+      <div class="row chips" id="statechips"></div>
+      <svg class="chart" id="sc" viewBox="0 0 720 320"></svg>
+      <div class="legend" id="slegend"></div>
+    </div>
+  </section>
+
+  <aside class="card" id="side"><p class="hint">Select a table to see its columns, tests and lineage.</p></aside>
+</main>
+<div id="tip"></div>
+
+<script>
+const DATA = /*DATA*/;
+</script>
+<script>
+const T = DATA.tables;
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const NODES = [];
+const add = (layer,id,label,o={}) => NODES.push(Object.assign({layer,id,label,from:[],tests:[],kind:''},o));
+
+const CSV = {orders:'olist_orders_dataset.csv',customers:'olist_customers_dataset.csv',order_items:'olist_order_items_dataset.csv',order_payments:'olist_order_payments_dataset.csv',order_reviews:'olist_order_reviews_dataset.csv',products:'olist_products_dataset.csv',sellers:'olist_sellers_dataset.csv',category_translation:'product_category_name_translation.csv'};
+for (const k in CSV) add('src','csv_'+k, CSV[k].replace('olist_','').replace('_dataset',''), {rows:T['bronze.brz_'+k].rows, desc:'Raw file from the Olist public dataset, read by the bronze model with read_csv (all_varchar).'});
+
+const bdesc = {
+ orders:'Raw orders. Statuses can be mixed case and ids can repeat by design.',
+ customers:'Raw customers, untouched.', sellers:'Raw sellers, untouched.',
+ products:'Raw products. Category casing is inconsistent.',
+ order_items:'Raw order line items.', order_payments:'Raw payments.', order_reviews:'Raw reviews.',
+ category_translation:'Portuguese to English category names.'};
+for (const k in CSV) add('bronze','brz_'+k,'brz_'+k,{from:['csv_'+k],desc:bdesc[k]+' Everything is VARCHAR, plus _loaded_at and _source_file audit columns.',sql:'Materialized as a view over the CSV. No cleaning.'});
+
+const S = (id,from,desc,tests,sql)=>add('silver',id,id,{from,desc,tests,sql});
+S('slv_customers',['brz_customers'],'Cleaned customers.',['customer_id: unique, not_null','customer_state: not_null'],'Select needed columns, drop the zip prefix.');
+S('slv_sellers',['brz_sellers'],'Cleaned sellers.',['seller_id: unique, not_null'],'Select needed columns.');
+S('slv_products',['brz_products','brz_category_translation'],'Typed products with normalised English categories.',['product_id: unique, not_null','product_category: not_null'],'coalesce(english_name, lower(trim(pt_name)), \'unknown\') and try_cast of weight to integer.');
+S('slv_orders',['brz_orders'],'Deduplicated orders with real timestamps and lowercase status.',['order_id: unique, not_null','customer_id: not_null, relationships → slv_customers','order_status: accepted_values'],'row_number() over (partition by order_id), keep rn = 1; lower(status); cast timestamps.');
+S('slv_order_items',['brz_order_items'],'Typed order items with a composite key.',['order_item_key: unique, not_null','order_id: relationships → slv_orders','price: not_null'],'order_id || \'-\' || order_item_id as key; price and freight cast to decimal(10,2).');
+S('slv_order_payments',['brz_order_payments'],'Typed payments. Not yet used by gold.',['order_id: not_null'],'Cast sequence, installments and value.');
+S('slv_order_reviews',['brz_order_reviews'],'Typed reviews with a unique key.',['review_key: unique, not_null','review_id: not_null','review_score: accepted_values 1–5'],'Cast score and timestamps, build review_key.');
+
+const G = (id,from,desc,tests,sql,kind='')=>add('gold',id,id,{from,desc,tests,sql,kind});
+G('dim_customers',['slv_customers'],'Customer dimension with surrogate key.',['customer_sk: unique, not_null'],'row_number() over (order by customer_id) as customer_sk.','dim');
+G('dim_products',['slv_products'],'Product dimension with surrogate key.',['product_sk: unique, not_null'],'row_number() over (order by product_id) as product_sk.','dim');
+G('dim_sellers',['slv_sellers'],'Seller dimension with surrogate key.',['seller_sk: unique, not_null'],'row_number() over (order by seller_id) as seller_sk.','dim');
+G('dim_date',[],'Calendar dimension 2016–2018 built with generate_series.',['date_day: unique, not_null'],'generate_series(2016-01-01, 2018-12-31) plus year, month, quarter, weekday.','dim');
+G('fct_order_items',['slv_order_items','slv_orders','dim_customers','dim_products','dim_sellers'],'Fact table. One row per order item, with delivery KPIs.',['order_item_key: unique, not_null','customer_sk, product_sk, seller_sk, order_date: relationships to dimensions'],'Join items to orders and the three dimensions; derive gross_item_value, is_late and delivery_days.','fact');
+G('mart_monthly_sales',['fct_order_items','dim_date','dim_products'],'Revenue and volume by month and category (excludes canceled).',[],'group by year_month, product_category; sum(price), count(distinct order_id).','mart');
+G('mart_seller_performance',['fct_order_items','dim_sellers','slv_order_reviews'],'Seller scorecard: revenue, delivery speed, late rate, review score.',[],'group by seller; avg delivery_days, late_rate, avg review_score (excludes canceled).','mart');
+
+const byId = Object.fromEntries(NODES.map(n=>[n.id,n]));
+const schemaOf = n => n.layer==='src'?null:n.layer+'.'+n.id;
+const info = n => T[schemaOf(n)];
+NODES.forEach(n=>{ if(n.layer==='src') n.rows=n.rows; else n.rows=info(n).rows; });
+const EDGES=[]; NODES.forEach(n=>n.from.forEach(f=>EDGES.push({a:f,b:n.id,layer:n.layer})));
+const down = id => EDGES.filter(e=>e.a===id).map(e=>e.b);
+const up = id => EDGES.filter(e=>e.b===id).map(e=>e.a);
+function closure(id,fn){const s=new Set([id]),q=[id];while(q.length){const x=q.pop();fn(x).forEach(y=>{if(!s.has(y)){s.add(y);q.push(y)}})}return s}
+
+/* ---------- build pipeline ---------- */
+const nodeEl={};
+for (const n of NODES){
+  const b=document.createElement('button');
+  b.className='node';b.dataset.layer=n.layer;b.dataset.kind=n.kind;b.dataset.id=n.id;
+  b.innerHTML=`<span>${n.label}</span><span class="n" data-final="${n.rows}">${fmt(n.rows)}</span>`;
+  b.title=n.id;
+  document.getElementById('c-'+n.layer).appendChild(b);
+  nodeEl[n.id]=b;
+  b.addEventListener('click',()=>select(n.id));
+  b.addEventListener('mouseenter',()=>{if(!selected)light(n.id)});
+  b.addEventListener('mouseleave',()=>{if(!selected)unlight()});
+}
+const svg=document.getElementById('edges'),pipe=document.getElementById('pipe');
+const edgeEl=[];
+function drawEdges(){
+  svg.innerHTML='';edgeEl.length=0;
+  const pr=pipe.getBoundingClientRect();
+  svg.setAttribute('viewBox',`0 0 ${pr.width} ${pr.height}`);
+  EDGES.forEach(e=>{
+    const a=nodeEl[e.a].getBoundingClientRect(),b=nodeEl[e.b].getBoundingClientRect();
+    const x1=a.right-pr.left,y1=a.top+a.height/2-pr.top,x2=b.left-pr.left,y2=b.top+b.height/2-pr.top,dx=(x2-x1)/2;
+    const p=document.createElementNS('http://www.w3.org/2000/svg','path');
+    p.setAttribute('d',`M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2},${y2}`);
+    p.setAttribute('class','edge'+(revealed.has(e.layer)?' on':''));
+    svg.appendChild(p);edgeEl.push(p);
+  });
+}
+const revealed=new Set();
+function setSideSel(){}
+
+/* ---------- lineage highlight ---------- */
+let selected=null;
+function light(id){
+  const u=closure(id,up),d=closure(id,down),keep=new Set([...u,...d]);
+  NODES.forEach(n=>{
+    nodeEl[n.id].classList.toggle('dim',!keep.has(n.id));
+  });
+  EDGES.forEach((e,i)=>{
+    const hi=keep.has(e.a)&&keep.has(e.b)&&(u.has(e.a)&&u.has(e.b)||d.has(e.a)&&d.has(e.b));
+    edgeEl[i].classList.toggle('hi',hi);edgeEl[i].classList.toggle('dim',!hi);
+  });
+  erLight(id);
+}
+function unlight(){
+  NODES.forEach(n=>nodeEl[n.id].classList.remove('dim'));
+  edgeEl.forEach(p=>p.classList.remove('hi','dim'));
+  erLight(null);
+}
+function select(id){
+  if(selected===id){selected=null;unlight();renderSide(null);mark();return}
+  selected=id;light(id);renderSide(id);mark();
+}
+function mark(){
+  NODES.forEach(n=>nodeEl[n.id].classList.toggle('sel',n.id===selected));
+  document.querySelectorAll('.er').forEach(s=>s.classList.toggle('sel',s.dataset.id===selected));
+}
+
+/* ---------- side panel ---------- */
+const side=document.getElementById('side');
+function renderSide(id){
+  if(!id){side.innerHTML='<p class="hint">Select a table to see its columns, tests and lineage.</p>';return}
+  const n=byId[id],i=n.layer==='src'?null:info(n);
+  const tag={src:'Source',bronze:'Bronze',silver:'Silver',gold:'Gold'}[n.layer];
+  const chips=l=>l.length?`<div class="chips">${l.map(x=>`<button class="chip" data-go="${x}">${x}</button>`).join('')}</div>`:'<p class="hint">none</p>';
+  side.innerHTML=`<span class="tag ${n.layer}">${tag}${n.kind?' · '+n.kind:''}</span><h2>${n.id}</h2>
+  <p>${n.desc||''}</p><p class="hint">${fmt(n.rows)} rows</p>
+  ${n.sql?`<h4>Logic</h4><p>${n.sql}</p>`:''}
+  ${i?`<h4>Columns (${i.cols.length})</h4><ul class="cols">${i.cols.map(c=>{const[a,b]=c.split(':');return `<li>${a} <span>${b.toLowerCase().replace(' with time zone','tz')}</span></li>`}).join('')}</ul>`:''}
+  ${n.tests&&n.tests.length?`<h4>dbt tests</h4>${n.tests.map(t=>`<div class="testrow">✓ ${t}</div>`).join('')}`:''}
+  <h4>Built from</h4>${chips(up(id))}<h4>Feeds into</h4>${chips(down(id))}`;
+  side.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{selected=null;select(b.dataset.go)});
+}
+
+/* ---------- animated walkthrough ---------- */
+let run=0,played=false;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const cap=(n,t,x)=>{document.getElementById('stepn').textContent=n;document.getElementById('ctitle').textContent=t;document.getElementById('ctext').textContent=x;document.getElementById('bar').style.width=(n/5*100)+'%'};
+function countUp(el){
+  const fin=+el.dataset.final,t0=performance.now();
+  (function f(t){const k=Math.min(1,(t-t0)/800);el.textContent=fmt(fin*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(f)})(t0);
+}
+function resetAll(){
+  revealed.clear();selected=null;unlight();mark();renderSide(null);
+  NODES.forEach(n=>nodeEl[n.id].classList.remove('on','pulse'));
+  edgeEl.forEach(p=>p.classList.remove('on','flow','hi','dim'));
+}
+function showLayer(layer,stagger){
+  const ns=NODES.filter(n=>n.layer===layer);
+  revealed.add(layer);
+  return (async()=>{
+    for(const n of ns){const el=nodeEl[n.id];el.classList.add('on','pulse');countUp(el.querySelector('.n'));
+      EDGES.forEach((e,i)=>{if(e.b===n.id)edgeEl[i].classList.add('on','flow')});
+      if(stagger) await sleep(stagger)}
+  })();
+}
+async function play(){
+  const me=++run;played=true;
+  const ok=()=>me===run;
+  resetAll();
+  document.getElementById('play').textContent='■ Stop';
+  cap(1,'1 · Raw source files','Eight CSV exports from the Olist marketplace: orders, customers, items, payments, reviews, products, sellers and a category translation.');
+  await showLayer('src',160);if(!ok())return;await sleep(1400);if(!ok())return;
+  cap(2,'2 · Bronze: land the data as-is','Each CSV becomes a view with every column as text, plus _loaded_at and _source_file. Nothing is fixed yet, so we can always trace back to the source.');
+  await showLayer('bronze',220);if(!ok())return;await sleep(1500);if(!ok())return;
+
+  cap(3,'3 · Silver: clean and type','Dedupe orders, lowercase statuses, cast text to timestamps and decimals, map Portuguese categories to English. dbt tests (unique, not_null, relationships, accepted_values) guard each table.');
+  await showLayer('silver',260);if(!ok())return;await sleep(1700);if(!ok())return;
+  cap(4,'4 · Gold: model for analytics','Surrogate-keyed dimensions plus one fact table at order-item grain (112,650 rows), then two marts that answer business questions directly.');
+  await showLayer('gold',300);if(!ok())return;await sleep(1500);if(!ok())return;
+  EDGES.forEach((e,i)=>edgeEl[i].classList.remove('flow'));
+  cap(5,'5 · Your turn to explore','Hover or click any table to trace its lineage and see columns and tests. Try the Star schema and Insights tabs.');
+  document.getElementById('play').textContent='↻ Replay';
+  select('fct_order_items');
+}
+function stopAndShowAll(){
+  run++;resetAll();
+  ['src','bronze','silver','gold'].forEach(l=>revealed.add(l));
+  NODES.forEach(n=>{nodeEl[n.id].classList.add('on')});
+  edgeEl.forEach(p=>p.classList.add('on'));
+  cap(5,'Explorer mode','Hover or click any table to trace its lineage. Try the Star schema and Insights tabs.');
+  document.getElementById('play').textContent='▶ Play walkthrough';
+}
+document.getElementById('play').onclick=()=>{
+  const b=document.getElementById('play');
+  if(b.textContent.startsWith('■')){stopAndShowAll();return}
+  play();
+};
+document.getElementById('skip').onclick=stopAndShowAll;
+
+
+/* ---------- ER diagram ---------- */
+const PKS={dim_customers:['customer_sk'],dim_products:['product_sk'],dim_sellers:['seller_sk'],dim_date:['date_day'],fct_order_items:['order_item_key'],slv_customers:['customer_id'],slv_sellers:['seller_id'],slv_products:['product_id'],slv_orders:['order_id'],slv_order_items:['order_item_key'],slv_order_reviews:['review_key']};
+const ERV={
+ gold:{h:700,tabs:{dim_customers:[10,10,'gold'],dim_products:[10,210,'gold'],fct_order_items:[330,10,'fact'],dim_sellers:[650,10,'gold'],dim_date:[650,150,'gold'],mart_monthly_sales:[120,440,'mart'],mart_seller_performance:[470,440,'mart']},
+  rels:[['fct_order_items','customer_sk','dim_customers','customer_sk'],['fct_order_items','product_sk','dim_products','product_sk'],['fct_order_items','seller_sk','dim_sellers','seller_sk'],['fct_order_items','order_date','dim_date','date_day']],
+  der:[['fct_order_items','mart_monthly_sales'],['fct_order_items','mart_seller_performance']]},
+ silver:{h:560,tabs:{slv_customers:[10,10,'silver'],slv_orders:[330,10,'silver'],slv_order_reviews:[650,10,'silver'],slv_products:[10,250,'silver'],slv_order_items:[330,200,'silver'],slv_sellers:[650,210,'silver'],slv_order_payments:[650,330,'silver']},
+  rels:[['slv_orders','customer_id','slv_customers','customer_id'],['slv_order_items','order_id','slv_orders','order_id'],['slv_order_items','product_id','slv_products','product_id'],['slv_order_items','seller_id','slv_sellers','seller_id'],['slv_order_reviews','order_id','slv_orders','order_id'],['slv_order_payments','order_id','slv_orders','order_id']],der:[]}
+};
+let erView='gold',erSel=null;
+function drawER(){
+  const v=ERV[erView],cv=document.getElementById('ercanvas'),sv=document.getElementById('ersvg');
+  cv.style.height=v.h+'px';
+  cv.querySelectorAll('.er').forEach(e=>e.remove());
+  const fks={};v.rels.forEach(r=>(fks[r[0]]=fks[r[0]]||new Set()).add(r[1]));
+  for(const id in v.tabs){
+    const [x,y,kind]=v.tabs[id],n=byId[id],cols=info(n).cols;
+    const d=document.createElement('div');
+    d.className='er '+kind;d.dataset.id=id;d.style.left=x+'px';d.style.top=y+'px';d.tabIndex=0;d.setAttribute('role','button');d.setAttribute('aria-label',id);
+    d.innerHTML=`<header><span>${id}</span><small>${fmt(n.rows)} rows</small></header>`+cols.map(c=>{
+      const [a,b]=c.split(':'),pk=(PKS[id]||[]).includes(a),fk=fks[id]&&fks[id].has(a);
+      return `<div class="r ${pk?'pk':''} ${fk?'fk':''}" data-col="${a}"><span>${pk?'<span class="k">PK</span>':fk?'<span class="k">FK</span>':'<span class="k" style="border-color:transparent;background:none"></span>'}<b>${a}</b></span><i>${b.toLowerCase().replace(' with time zone','tz')}</i></div>`}).join('');
+    d.onclick=()=>select(id);d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(id)}};
+    cv.appendChild(d);
+  }
+  requestAnimationFrame(()=>{
+    sv.innerHTML='';const cr=cv.getBoundingClientRect(),W=cr.width;
+    const card=id=>cv.querySelector(`.er[data-id="${id}"]`);
+    const rr=(id,col)=>{const c=card(id),el=col?c.querySelector(`[data-col="${col}"]`):c.querySelector('header'),b=el.getBoundingClientRect(),cb=c.getBoundingClientRect();return{l:cb.left-cr.left,r:cb.right-cr.left,t:cb.top-cr.top,b:cb.bottom-cr.top,y:b.top+b.height/2-cr.top}};
+    const mk=(cls,d,a,b,lab1,lab2,x1,y1,x2,y2)=>{
+      sv.insertAdjacentHTML('beforeend',`<path class="rel ${cls}" data-a="${a}" data-b="${b}" d="${d}"/>`);
+      if(lab1)sv.insertAdjacentHTML('beforeend',`<text class="card-lbl" x="${x1}" y="${y1}">${lab1}</text><text class="card-lbl" x="${x2}" y="${y2}">${lab2}</text>`)};
+    v.rels.forEach(([a,ac,b,bc])=>{
+      const A=rr(a,ac),B=rr(b,bc);let x1,x2,s;
+      if(A.r<B.l+1){x1=A.r;x2=B.l;s=1}else if(B.r<A.l+1){x1=A.l;x2=B.r;s=-1}else{x1=A.l;x2=B.l;s=-1}
+      const dx=60,c1=x1+s*dx,c2=x2-s*dx*(x1===A.l&&x2===B.l?-1:1);
+      const d=`M${x1},${A.y} C${c1},${A.y} ${c2},${B.y} ${x2},${B.y}`;
+      mk('',d,a,b,'N','1',x1+s*6,A.y-6,x2-s*14,B.y-6);
+    });
+    v.der.forEach(([a,b])=>{
+      const A=rr(a),B=rr(b),x1=(A.l+A.r)/2+(b.includes('seller')?50:-50),x2=(B.l+B.r)/2,y1=A.b,y2=B.t;
+      mk('der',`M${x1},${y1} C${x1},${y1+40} ${x2},${y2-40} ${x2},${y2}`,a,b);
+    });
+    erLight(erSel);
+  });
+}
+function erLight(id){
+  erSel=id;
+  const cs=document.querySelectorAll('.er');if(!cs.length)return;
+  const v=ERV[erView],keep=new Set(id?[id]:[]);
+  if(id){[...v.rels.map(r=>[r[0],r[2]]),...v.der].forEach(([a,b])=>{if(a===id)keep.add(b);if(b===id)keep.add(a)})}
+  cs.forEach(c=>c.classList.toggle('faded',!!id&&!keep.has(c.dataset.id)));
+  document.querySelectorAll('.rel').forEach(p=>{const on=id&&(p.dataset.a===id||p.dataset.b===id);p.classList.toggle('hi',!!on);p.classList.toggle('faded',!!id&&!on)});
+}
+document.querySelectorAll('[data-er]').forEach(b=>b.onclick=()=>{
+  erView=b.dataset.er;document.querySelectorAll('[data-er]').forEach(x=>x.classList.toggle('active',x===b));
+  selected=null;mark();renderSide(null);drawER();
+});
+
+/* ---------- insights ---------- */
+const SC={SP:'#2a5fd0',RJ:'#d6453d',PR:'#1f9d6b',MG:'#e08a1e',SC:'#8a4fd0',RS:'#14a3b8'};
+let stateFilter='All';
+const tip=document.getElementById('tip');
+const showTip=(e,h)=>{tip.innerHTML=h;tip.style.display='block';tip.style.left=Math.min(innerWidth-250,e.clientX+12)+'px';tip.style.top=(e.clientY+12)+'px'};
+const hideTip=()=>tip.style.display='none';
+(function(){
+  const k=DATA.kpi;
+  document.getElementById('kpis').innerHTML=[
+    ['Revenue (excl. canceled)','R$ '+(k.revenue/1e6).toFixed(1)+'M'],['Orders',fmt(k.orders)],['Late deliveries',(k.late*100).toFixed(1)+'%'],['Avg delivery time',k.delivered_days.toFixed(1)+' days']
+  ].map(([a,b])=>`<div class="card kpi"><small>${a}</small><b>${b}</b></div>`).join('');
+  const sel=document.getElementById('catsel');
+  Object.keys(DATA.series).forEach(c=>sel.add(new Option(c.replace(/_/g,' '),c)));
+  sel.onchange=drawRev;
+  drawRev();drawScatter();
+})();
+function drawRev(){
+  const key=document.getElementById('catsel').value,ys=DATA.series[key],ms=DATA.months;
+  const W=720,H=250,m={l:52,r:12,t:10,b:28},iw=W-m.l-m.r,ih=H-m.t-m.b;
+  const max=Math.max(...ys)*1.08||1;
+  const X=i=>m.l+iw*i/(ms.length-1),Y=v=>m.t+ih*(1-v/max);
+  let h='';
+  for(let i=0;i<=4;i++){const v=max*i/4,y=Y(v);h+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}" stroke="#ece9e0"/><text x="${m.l-6}" y="${y+4}" text-anchor="end">${v>=1e6?(v/1e6).toFixed(1)+'M':Math.round(v/1e3)+'k'}</text>`}
+  ms.forEach((mo,i)=>{if(i%3===0)h+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle">${mo}</text>`});
+  const pts=ys.map((v,i)=>[X(i),Y(v)]);
+  h+=`<path d="M${pts[0][0]},${Y(0)} ${pts.map(p=>'L'+p).join(' ')} L${pts.at(-1)[0]},${Y(0)}Z" fill="#2a5fd01f"/>`;
+  h+=`<path d="M${pts.map(p=>p.join(',')).join(' L')}" fill="none" stroke="#2a5fd0" stroke-width="2"/>`;
+  ys.forEach((v,i)=>{h+=`<circle cx="${pts[i][0]}" cy="${pts[i][1]}" r="9" fill="transparent" data-i="${i}"/>`});
+  const el=document.getElementById('rev');el.innerHTML=h;
+  el.querySelectorAll('circle').forEach(c=>{const i=+c.dataset.i;
+    c.onmousemove=e=>showTip(e,`<b>${ms[i]}</b><br>R$ ${fmt(ys[i])}`);c.onmouseleave=hideTip});
+}
+function drawScatter(){
+  const all=DATA.sellers,states=['All',...Object.keys(SC),'Other'];
+  const chips=document.getElementById('statechips');
+  chips.innerHTML=states.map(s=>`<button class="chip ${s===stateFilter?'active':''}" data-s="${s}">${s}</button>`).join('');
+  chips.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{stateFilter=c.dataset.s;drawScatter()});
+  const inF=d=>stateFilter==='All'||(stateFilter==='Other'?!SC[d.state]:d.state===stateFilter);
+  const W=720,H=320,m={l:46,r:14,t:10,b:38},iw=W-m.l-m.r,ih=H-m.t-m.b;
+  const xs=all.map(d=>d.days),ys=all.map(d=>d.score);
+  const x0=Math.floor(Math.min(...xs)),x1=Math.ceil(Math.max(...xs)),y0=Math.floor(Math.min(...ys)*2)/2,y1=5;
+  const X=v=>m.l+iw*(v-x0)/(x1-x0),Y=v=>m.t+ih*(1-(v-y0)/(y1-y0));
+  const rmax=Math.max(...all.map(d=>d.revenue));
+  let h='';
+  for(let v=y0;v<=y1;v+=0.5)h+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#ece9e0"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${v.toFixed(1)}</text>`;
+  for(let v=x0;v<=x1;v+=5)h+=`<text x="${X(v)}" y="${H-20}" text-anchor="middle">${v}</text>`;
+  h+=`<text x="${W/2}" y="${H-4}" text-anchor="middle">average delivery days</text><text transform="translate(12 ${H/2}) rotate(-90)" text-anchor="middle">avg review score</text>`;
+  all.forEach((d,i)=>{const on=inF(d),r=5+13*Math.sqrt(d.revenue/rmax);
+    h+=`<circle data-i="${i}" cx="${X(d.days)}" cy="${Y(d.score)}" r="${r}" fill="${SC[d.state]||'#8a8f98'}" fill-opacity="${on?.62:.07}" stroke="${SC[d.state]||'#8a8f98'}" stroke-opacity="${on?1:.12}"/>`});
+  const el=document.getElementById('sc');el.innerHTML=h;
+  el.querySelectorAll('circle').forEach(c=>{const d=all[+c.dataset.i];
+    c.onmousemove=e=>showTip(e,`<b>Seller ${d.id}</b> (${d.state})<br>R$ ${fmt(d.revenue)} · ${fmt(d.orders)} orders<br>${d.days} days · ${(d.late*100).toFixed(1)}% late<br>review ${d.score}`);c.onmouseleave=hideTip});
+  document.getElementById('slegend').innerHTML=Object.entries(SC).map(([s,c])=>`<span><i style="background:${c}"></i>${s}</span>`).join('')+'<span><i style="background:#8a8f98"></i>Other states</span>';
+}
+
+/* ---------- tabs ---------- */
+const views={pipe:'v-pipe',star:'v-star',ins:'v-ins'};
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===t));
+  for(const k in views)document.getElementById(views[k]).hidden=k!==t.dataset.tab;
+  document.getElementById('main').classList.toggle('wide',t.dataset.tab==='ins');
+  document.getElementById('main').classList.toggle('stack',t.dataset.tab==='star');
+  if(t.dataset.tab==='pipe')requestAnimationFrame(()=>{drawEdges();restoreEdges()});
+  if(t.dataset.tab==='star')requestAnimationFrame(drawER);
+  if(selected&&t.dataset.tab!=='ins')light(selected);
+});
+function restoreEdges(){edgeEl.forEach(p=>{});}
+
+/* ---------- init ---------- */
+drawEdges();
+addEventListener('resize',()=>{if(!document.getElementById('v-star').hidden)drawER();drawEdges();if(selected)light(selected)});
+</script>
+</body>
+</html>
